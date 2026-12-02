@@ -1,0 +1,1193 @@
+<!DOCTYPE html>
+<html lang="en" class="dark h-full">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Batch PDF Watermark Studio</title>
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              50: '#f0f3ff',
+              100: '#e0e7ff',
+              500: '#6366f1',
+              600: '#4f46e5',
+              700: '#4338ca',
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <!-- PDF-Lib CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+
+  <!-- PDF.js CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js"></script>
+  <script>
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.worker.min.js';
+  </script>
+
+  <!-- JSZip CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+
+  <style>
+    /* Custom Scrollbars */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+
+    /* Preview Canvas Background Checkerboard */
+    .checkerboard {
+      background-color: #0f172a;
+      background-image: 
+        linear-gradient(45deg, #1e293b 25%, transparent 25%), 
+        linear-gradient(-45deg, #1e293b 25%, transparent 25%), 
+        linear-gradient(45deg, transparent 75%, #1e293b 75%), 
+        linear-gradient(-45deg, transparent 75%, #1e293b 75%);
+      background-size: 20px 20px;
+      background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
+    }
+    .light .checkerboard {
+      background-color: #f1f5f9;
+      background-image: 
+        linear-gradient(45deg, #e2e8f0 25%, transparent 25%), 
+        linear-gradient(-45deg, #e2e8f0 25%, transparent 25%), 
+        linear-gradient(45deg, transparent 75%, #e2e8f0 75%), 
+        linear-gradient(-45deg, transparent 75%, #e2e8f0 75%);
+    }
+  </style>
+</head>
+<body class="h-full bg-slate-900 text-slate-100 dark:bg-slate-950 transition-colors duration-200 flex flex-col font-sans antialiased select-none">
+
+  <!-- Application Header -->
+  <header class="h-16 bg-slate-800/80 dark:bg-slate-900/80 backdrop-blur border-b border-slate-700/60 px-4 lg:px-6 flex items-center justify-between z-30 shrink-0">
+    <div class="flex items-center space-x-3">
+      <div class="h-10 w-10 rounded-xl bg-gradient-to-tr from-indigo-600 to-violet-500 flex items-center justify-center shadow-lg shadow-indigo-500/20">
+        <i data-lucide="layers" class="w-5 h-5 text-white"></i>
+      </div>
+      <div>
+        <h1 class="text-base font-bold text-slate-100 flex items-center gap-2">
+          Batch PDF Watermark Studio
+          <span class="text-[10px] font-semibold tracking-wider uppercase bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 px-2 py-0.5 rounded-full">100% Client-Side</span>
+        </h1>
+        <p class="text-xs text-slate-400">Apply a watermark PDF onto multiple target PDF documents simultaneously</p>
+      </div>
+    </div>
+
+    <!-- Top Action Buttons -->
+    <div class="flex items-center space-x-3">
+      <button onclick="toggleTheme()" class="p-2 rounded-xl bg-slate-700/50 hover:bg-slate-700 text-slate-300 transition-colors" title="Toggle Theme">
+        <i id="themeIcon" data-lucide="moon" class="w-4 h-4"></i>
+      </button>
+
+      <button id="downloadZipBtn" disabled onclick="downloadBatchZip()" class="opacity-50 cursor-not-allowed bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-xl text-xs font-semibold transition-all shadow-md flex items-center gap-2">
+        <i data-lucide="archive" class="w-4 h-4"></i>
+        <span>Download ZIP</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Workspace Layout -->
+  <main class="flex-1 flex flex-col lg:flex-row overflow-hidden">
+
+    <!-- LEFT SIDEBAR: Upload Zones & Controls Panel (Width: 380px) -->
+    <aside class="w-full lg:w-[380px] xl:w-[400px] bg-slate-800/40 dark:bg-slate-900/60 border-r border-slate-700/60 flex flex-col overflow-y-auto shrink-0 divide-y divide-slate-700/60">
+      
+      <!-- ZONE 1: UNDERLAY SOURCE PDF UPLOAD -->
+      <section class="p-4 bg-slate-800/50 dark:bg-slate-900/80">
+        <div class="flex items-center justify-between mb-2">
+          <h2 class="text-xs font-bold text-indigo-400 uppercase tracking-wider flex items-center gap-2">
+            <i data-lucide="layers" class="w-4 h-4"></i> 1. Underlay PDF (Background)
+          </h2>
+          <span class="text-[10px] text-slate-400 font-medium">Behind Text</span>
+        </div>
+
+        <div id="wmDropZone" class="border-2 border-dashed border-slate-600 hover:border-indigo-500 bg-slate-900/40 hover:bg-indigo-950/20 transition-all rounded-xl p-3.5 text-center cursor-pointer relative group">
+          <input type="file" id="wmFileInput" accept="application/pdf" class="hidden" onchange="handleWmFileSelect(event)">
+          
+          <div id="wmEmptyState" class="space-y-1.5 py-1">
+            <i data-lucide="file-text" class="w-7 h-7 text-slate-400 group-hover:text-indigo-400 transition-colors mx-auto"></i>
+            <p class="text-xs font-medium text-slate-200">Upload Underlay PDF</p>
+            <p class="text-[10px] text-slate-400">PDF to place BEHIND page content</p>
+          </div>
+
+          <div id="wmLoadedState" class="hidden flex items-center justify-between text-left">
+            <div class="flex items-center space-x-3 overflow-hidden">
+              <div class="h-9 w-9 rounded-lg bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center shrink-0">
+                <i data-lucide="file-check" class="w-4 h-4 text-indigo-400"></i>
+              </div>
+              <div class="truncate">
+                <p id="wmFileName" class="text-xs font-semibold text-slate-200 truncate">underlay.pdf</p>
+                <p id="wmFileDetails" class="text-[10px] text-slate-400">0 KB • 1 pg</p>
+              </div>
+            </div>
+            <button onclick="event.stopPropagation(); clearWatermark()" class="p-1.5 hover:bg-slate-700 rounded-lg text-slate-400 hover:text-red-400 transition-colors">
+              <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- Underlay Watermark Page Selector (When WM has multiple pages) -->
+        <div id="wmPageSelectContainer" class="hidden mt-3 flex items-center justify-between bg-slate-900/60 border border-slate-700/60 rounded-lg p-2">
+          <label class="text-[11px] font-medium text-slate-300 flex items-center gap-1.5">
+            <i data-lucide="file-text" class="w-3.5 h-3.5 text-indigo-400"></i> Underlay Page:
+          </label>
+          <select id="wmPageSelect" onchange="triggerPreviewUpdate()" class="bg-slate-800 border border-slate-700 rounded-md px-2 py-1 text-xs text-slate-200 focus:ring-1 focus:ring-indigo-500 outline-none">
+          </select>
+        </div>
+      </section>
+
+      <!-- ZONE 2: OVERLAY IMAGE UPLOAD (PNG / JPG) -->
+      <section class="p-4 bg-slate-800/40 dark:bg-slate-900/70">
+        <div class="flex items-center justify-between mb-2">
+          <h2 class="text-xs font-bold text-violet-400 uppercase tracking-wider flex items-center gap-2">
+            <i data-lucide="image" class="w-4 h-4"></i> 2. Overlay Image (PNG / JPG)
+          </h2>
+          <span class="text-[10px] text-slate-400 font-medium">On Top</span>
+        </div>
+
+        <div id="imgDropZone" class="border-2 border-dashed border-slate-600 hover:border-violet-500 bg-slate-900/40 hover:bg-violet-950/20 transition-all rounded-xl p-3.5 text-center cursor-pointer relative group">
+          <input type="file" id="imgFileInput" accept="image/png, image/jpeg, image/jpg" class="hidden" onchange="handleImgFileSelect(event)">
+          
+          <div id="imgEmptyState" class="space-y-1.5 py-1">
+            <i data-lucide="image" class="w-7 h-7 text-slate-400 group-hover:text-violet-400 transition-colors mx-auto"></i>
+            <p class="text-xs font-medium text-slate-200">Upload Overlay Image</p>
+            <p class="text-[10px] text-slate-400">PNG or JPG logo/stamp on top</p>
+          </div>
+
+          <div id="imgLoadedState" class="hidden flex items-center justify-between text-left">
+            <div class="flex items-center space-x-3 overflow-hidden">
+              <div class="h-9 w-9 rounded-lg bg-violet-500/10 border border-violet-500/20 flex items-center justify-center shrink-0 overflow-hidden">
+                <img id="imgThumb" class="h-full w-full object-cover rounded" src="" alt="Overlay">
+              </div>
+              <div class="truncate">
+                <p id="imgFileName" class="text-xs font-semibold text-slate-200 truncate">image.png</p>
+                <p id="imgFileDetails" class="text-[10px] text-slate-400">0 KB</p>
+              </div>
+            </div>
+            <button onclick="event.stopPropagation(); clearOverlayImage()" class="p-1.5 hover:bg-slate-700 rounded-lg text-slate-400 hover:text-red-400 transition-colors">
+              <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ZONE 3: TARGET PDFS BATCH UPLOAD -->
+      <section class="p-4 bg-slate-800/30">
+        <div class="flex items-center justify-between mb-2">
+          <h2 class="text-xs font-bold text-indigo-400 uppercase tracking-wider flex items-center gap-2">
+            <i data-lucide="files" class="w-4 h-4"></i> 3. Target Documents
+          </h2>
+          <span id="targetCountBadge" class="text-[10px] bg-slate-700 text-slate-300 font-medium px-2 py-0.5 rounded-full">0 files</span>
+        </div>
+
+        <div id="targetDropZone" class="border-2 border-dashed border-slate-600 hover:border-indigo-500 bg-slate-900/40 hover:bg-indigo-950/20 transition-all rounded-xl p-3.5 text-center cursor-pointer relative group">
+          <input type="file" id="targetFileInput" accept="application/pdf" multiple class="hidden" onchange="handleTargetFileSelect(event)">
+          <div class="space-y-1 py-1">
+            <i data-lucide="folder-plus" class="w-7 h-7 text-slate-400 group-hover:text-indigo-400 transition-colors mx-auto"></i>
+            <p class="text-xs font-medium text-slate-200">Add Target PDF Documents</p>
+            <p class="text-[10px] text-slate-400">Select or drop multiple target PDFs</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- WATERMARK CONTROLS PANEL -->
+      <section class="p-4 space-y-4">
+        <h2 class="text-xs font-bold text-indigo-400 uppercase tracking-wider flex items-center gap-2">
+          <i data-lucide="sliders" class="w-4 h-4"></i> Watermark Controls
+        </h2>
+
+        <!-- Target Pages Selection -->
+        <div>
+          <label class="block text-[11px] font-medium text-slate-300 mb-1">Target Pages</label>
+          <select id="pageRangeType" onchange="toggleCustomPageInput(); triggerPreviewUpdate();" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:ring-2 focus:ring-indigo-500 outline-none">
+            <option value="all">All Pages</option>
+            <option value="first">First Page Only</option>
+            <option value="last">Last Page Only</option>
+            <option value="odd">Odd Pages Only</option>
+            <option value="even">Even Pages Only</option>
+            <option value="custom">Custom Range</option>
+          </select>
+        </div>
+
+        <!-- Custom Page Range Input -->
+        <div id="customPageInputContainer" class="hidden">
+          <label class="block text-[11px] font-medium text-slate-300 mb-1">Custom Range Syntax</label>
+          <input type="text" id="customPageRange" placeholder="e.g. 1, 3-5, 8, 10-12" oninput="triggerPreviewUpdate()" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:ring-2 focus:ring-indigo-500 outline-none">
+        </div>
+
+        <!-- OVERLAY IMAGE CONTROLS -->
+        <div class="border-t border-slate-700/60 pt-3 space-y-3">
+          <p class="text-[11px] font-bold text-violet-400 flex items-center gap-1.5">
+            <i data-lucide="image" class="w-3.5 h-3.5"></i> Overlay Image Settings
+          </p>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-[11px] font-medium text-slate-300 mb-1">Scale Mode</label>
+              <select id="scaleMode" onchange="onScaleModeChange()" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:ring-2 focus:ring-indigo-500 outline-none">
+                <option value="custom">Custom Scale</option>
+                <option value="fitWidth">Fit Page Width</option>
+                <option value="fitExact">Fit Exact Page</option>
+              </select>
+            </div>
+
+            <div>
+              <label class="block text-[11px] font-medium text-slate-300 mb-1">Alignment</label>
+              <select id="alignment" onchange="triggerPreviewUpdate()" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:ring-2 focus:ring-indigo-500 outline-none">
+                <option value="center">Center</option>
+                <option value="top-left">Top-Left</option>
+                <option value="top-right">Top-Right</option>
+                <option value="bottom-left">Bottom-Left</option>
+                <option value="bottom-right">Bottom-Right</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Overlay Image Sliders -->
+          <div id="scaleSliderContainer">
+            <div class="flex justify-between text-[11px] mb-1">
+              <span class="text-slate-300 font-medium">Image Scale</span>
+              <span id="scaleVal" class="text-indigo-400 font-mono">1.0x</span>
+            </div>
+            <input type="range" id="scaleInput" min="0.1" max="3.0" step="0.05" value="1.0" oninput="updateLabel('scaleVal', this.value + 'x'); triggerPreviewUpdate();" class="w-full accent-indigo-500 h-1.5 bg-slate-700 rounded-lg cursor-pointer">
+          </div>
+
+          <div>
+            <div class="flex justify-between text-[11px] mb-1">
+              <span class="text-slate-300 font-medium">Overlay Opacity</span>
+              <span id="opacityVal" class="text-indigo-400 font-mono">100%</span>
+            </div>
+            <input type="range" id="opacityInput" min="0" max="100" value="100" oninput="updateLabel('opacityVal', this.value + '%'); triggerPreviewUpdate();" class="w-full accent-indigo-500 h-1.5 bg-slate-700 rounded-lg cursor-pointer">
+          </div>
+
+          <div>
+            <div class="flex justify-between text-[11px] mb-1">
+              <span class="text-slate-300 font-medium">Overlay Rotation</span>
+              <span id="rotationVal" class="text-indigo-400 font-mono">0°</span>
+            </div>
+            <input type="range" id="rotationInput" min="-180" max="180" value="0" oninput="updateLabel('rotationVal', this.value + '°'); triggerPreviewUpdate();" class="w-full accent-indigo-500 h-1.5 bg-slate-700 rounded-lg cursor-pointer">
+          </div>
+
+          <!-- X & Y Offsets Fine Tuning -->
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <div class="flex justify-between text-[10px] text-slate-400 mb-1">
+                <span>Offset X</span>
+                <span id="offsetXVal" class="font-mono">0 px</span>
+              </div>
+              <input type="range" id="offsetXInput" min="-300" max="300" value="0" oninput="updateLabel('offsetXVal', this.value + ' px'); triggerPreviewUpdate();" class="w-full accent-indigo-500 h-1.5 bg-slate-700 rounded-lg cursor-pointer">
+            </div>
+            <div>
+              <div class="flex justify-between text-[10px] text-slate-400 mb-1">
+                <span>Offset Y</span>
+                <span id="offsetYVal" class="font-mono">0 px</span>
+              </div>
+              <input type="range" id="offsetYInput" min="-300" max="300" value="0" oninput="updateLabel('offsetYVal', this.value + ' px'); triggerPreviewUpdate();" class="w-full accent-indigo-500 h-1.5 bg-slate-700 rounded-lg cursor-pointer">
+            </div>
+          </div>
+        </div>
+
+        <!-- UNDERLAY PDF CONTROLS -->
+        <div class="border-t border-slate-700/60 pt-3 space-y-3">
+          <p class="text-[11px] font-bold text-indigo-400 flex items-center gap-1.5">
+            <i data-lucide="layers" class="w-3.5 h-3.5"></i> Underlay PDF Settings
+          </p>
+
+          <div>
+            <div class="flex justify-between text-[11px] mb-1">
+              <span class="text-slate-300 font-medium">Underlay Opacity</span>
+              <span id="wmOpacityVal" class="text-indigo-400 font-mono">100%</span>
+            </div>
+            <input type="range" id="wmOpacityInput" min="0" max="100" value="100" oninput="updateLabel('wmOpacityVal', this.value + '%'); triggerPreviewUpdate();" class="w-full accent-indigo-500 h-1.5 bg-slate-700 rounded-lg cursor-pointer">
+          </div>
+        </div>
+      </section>
+
+    </aside>
+
+    <!-- CENTER & RIGHT AREA: Queue Table & Live Interactive Preview -->
+    <section class="flex-1 flex flex-col xl:flex-row overflow-hidden min-w-0">
+
+      <!-- BATCH QUEUE SECTION (Flex 1) -->
+      <div class="flex-1 flex flex-col border-b xl:border-b-0 xl:border-r border-slate-700/60 bg-slate-900/40 min-w-0 overflow-hidden">
+        
+        <!-- Queue Header -->
+        <div class="p-3.5 bg-slate-800/80 dark:bg-slate-900/80 border-b border-slate-700/60 flex items-center justify-between shrink-0">
+          <div class="flex items-center space-x-2">
+            <i data-lucide="list-ordered" class="w-4 h-4 text-indigo-400"></i>
+            <h2 class="text-xs font-bold text-slate-200 uppercase tracking-wider">Batch Processing Queue</h2>
+          </div>
+          <div class="flex items-center space-x-2">
+            <button onclick="document.getElementById('targetFileInput').click()" class="text-xs text-indigo-400 hover:text-indigo-300 flex items-center gap-1 font-medium bg-indigo-500/10 hover:bg-indigo-500/20 px-2.5 py-1 rounded-lg border border-indigo-500/20 transition-colors">
+              <i data-lucide="plus" class="w-3.5 h-3.5"></i> Add More
+            </button>
+            <button onclick="clearBatchQueue()" class="text-xs text-slate-400 hover:text-red-400 p-1.5 rounded-lg hover:bg-slate-800 transition-colors" title="Clear Queue">
+              <i data-lucide="trash-2" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- Target File Cards Container -->
+        <div id="targetListContainer" class="flex-1 overflow-y-auto p-4 space-y-2">
+          <div id="queueEmptyState" class="h-full flex flex-col items-center justify-center text-center p-8 border-2 border-dashed border-slate-800 rounded-2xl">
+            <i data-lucide="file-text" class="w-10 h-10 text-slate-600 mb-3"></i>
+            <p class="text-xs font-semibold text-slate-300">No Target PDFs Uploaded</p>
+            <p class="text-[11px] text-slate-500 mt-1 max-w-xs">Upload one or multiple target documents to apply watermarks in batch.</p>
+          </div>
+          <div id="targetFileList" class="space-y-2"></div>
+        </div>
+
+        <!-- Batch Execution Footer & Progress -->
+        <div class="p-4 bg-slate-800/80 dark:bg-slate-900/90 border-t border-slate-700/60 space-y-2.5 shrink-0">
+          <div class="flex justify-between items-center text-xs">
+            <span id="batchStatusLabel" class="text-slate-400 font-medium">Batch Progress</span>
+            <span id="batchProgressText" class="font-mono text-indigo-400 font-bold">0 / 0</span>
+          </div>
+          <div class="w-full bg-slate-700/60 h-2.5 rounded-full overflow-hidden">
+            <div id="batchProgressBar" class="bg-gradient-to-r from-indigo-500 to-violet-500 h-full w-0 transition-all duration-300"></div>
+          </div>
+
+          <button id="processBatchBtn" disabled onclick="processBatch()" class="w-full mt-2 bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 disabled:opacity-40 disabled:cursor-not-allowed text-white py-2.5 rounded-xl text-xs font-bold transition-all shadow-lg shadow-indigo-600/20 flex items-center justify-center space-x-2">
+            <i data-lucide="play" class="w-4 h-4"></i>
+            <span>Apply Watermark to All Files</span>
+          </button>
+        </div>
+
+      </div>
+
+      <!-- LIVE PREVIEW CANVAS SECTION (Width: 450px on XL, Flex 1 on smaller) -->
+      <div class="w-full xl:w-[460px] bg-slate-950 flex flex-col overflow-hidden shrink-0 border-t xl:border-t-0">
+        
+        <!-- Live Preview Header -->
+        <div class="p-3.5 bg-slate-800/80 dark:bg-slate-900/80 border-b border-slate-700/60 flex items-center justify-between shrink-0">
+          <div class="flex items-center space-x-2 truncate">
+            <i data-lucide="eye" class="w-4 h-4 text-indigo-400 shrink-0"></i>
+            <span id="previewFileName" class="text-xs font-mono text-slate-300 truncate max-w-[200px]">None selected</span>
+          </div>
+
+          <!-- Page Navigation -->
+          <div id="previewNavControls" class="hidden flex items-center space-x-2">
+            <button onclick="changePreviewPage(-1)" id="prevPageBtn" class="p-1 rounded bg-slate-700 hover:bg-slate-600 text-slate-300 disabled:opacity-30">
+              <i data-lucide="chevron-left" class="w-3.5 h-3.5"></i>
+            </button>
+            <span id="pageIndicator" class="text-[11px] font-mono text-slate-300">1 / 1</span>
+            <button onclick="changePreviewPage(1)" id="nextPageBtn" class="p-1 rounded bg-slate-700 hover:bg-slate-600 text-slate-300 disabled:opacity-30">
+              <i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- Preview Canvas Container -->
+        <div class="flex-1 overflow-auto p-4 flex items-center justify-center checkerboard relative">
+          
+          <div id="previewEmptyState" class="text-center p-6 max-w-xs bg-slate-900/90 backdrop-blur rounded-2xl border border-slate-800 shadow-2xl">
+            <i data-lucide="file-search" class="w-8 h-8 text-slate-500 mx-auto mb-2"></i>
+            <p class="text-xs font-semibold text-slate-300">Live Page Preview</p>
+            <p class="text-[11px] text-slate-500 mt-1">Select a target PDF from the queue list to preview live watermarking.</p>
+          </div>
+
+          <div id="previewLoading" class="hidden absolute inset-0 bg-slate-950/70 backdrop-blur-sm z-20 flex flex-col items-center justify-center space-y-2">
+            <div class="w-8 h-8 border-4 border-indigo-500/20 border-t-indigo-500 rounded-full animate-spin"></div>
+            <p class="text-xs font-medium text-slate-300">Rendering preview...</p>
+          </div>
+
+          <div id="canvasWrapper" class="hidden relative shadow-2xl rounded-lg overflow-hidden border border-slate-700/80">
+            <canvas id="pdfPreviewCanvas" class="block max-w-full max-h-[65vh] object-contain"></canvas>
+          </div>
+        </div>
+
+      </div>
+
+    </section>
+
+  </main>
+
+  <!-- Toast Notification Container -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col space-y-2 pointer-events-none"></div>
+
+  <!-- JavaScript Logic -->
+  <script>
+    // App State
+    let watermarkBuffer = null;      // ArrayBuffer of Underlay Watermark PDF
+    let wmPdfDoc = null;             // PDFLib document instance for Watermark PDF
+    let wmTotalPages = 0;            // Watermark PDF total page count
+
+    let overlayImgBuffer = null;     // ArrayBuffer of Overlay PNG/JPG
+    let overlayImgType = null;       // 'png' or 'jpg'
+
+    let batchQueue = [];             // Target PDFs Queue
+    let activePreviewId = null;      // Selected PDF ID for preview
+    let debounceTimer = null;
+    let currentRenderTask = null;    // Track active PDF.js render task to prevent concurrent renders
+    let isRendering = false;         // Guard flag for canvas render cycle
+    let pendingRenderRequest = false;// Queue subsequent render if triggered while busy
+
+    // On Load
+    document.addEventListener('DOMContentLoaded', () => {
+      lucide.createIcons();
+      setupDropZones();
+    });
+
+    // 1. Dropzone Configuration
+    function setupDropZones() {
+      // Underlay PDF Zone
+      const wmDrop = document.getElementById('wmDropZone');
+      wmDrop.addEventListener('click', () => document.getElementById('wmFileInput').click());
+      bindDragEvents(wmDrop, (files) => {
+        if (files[0] && files[0].type === 'application/pdf') {
+          processWmFile(files[0]);
+        } else {
+          showToast('Please upload a valid PDF for the underlay.', 'error');
+        }
+      });
+
+      // Overlay Image Zone (PNG / JPG)
+      const imgDrop = document.getElementById('imgDropZone');
+      imgDrop.addEventListener('click', () => document.getElementById('imgFileInput').click());
+      bindDragEvents(imgDrop, (files) => {
+        if (files[0] && (files[0].type === 'image/png' || files[0].type === 'image/jpeg' || files[0].type === 'image/jpg')) {
+          processOverlayImgFile(files[0]);
+        } else {
+          showToast('Please upload a valid PNG or JPG image for the overlay.', 'error');
+        }
+      });
+
+      // Target Zone
+      const targetDrop = document.getElementById('targetDropZone');
+      targetDrop.addEventListener('click', () => document.getElementById('targetFileInput').click());
+      bindDragEvents(targetDrop, (files) => {
+        const pdfFiles = Array.from(files).filter(f => f.type === 'application/pdf');
+        if (pdfFiles.length > 0) {
+          addTargetsToQueue(pdfFiles);
+        } else {
+          showToast('Please upload valid target PDF files.', 'error');
+        }
+      });
+    }
+
+    function bindDragEvents(elem, dropCallback) {
+      ['dragenter', 'dragover'].forEach(evt => {
+        elem.addEventListener(evt, (e) => {
+          e.preventDefault(); e.stopPropagation();
+          elem.classList.add('border-indigo-500', 'bg-indigo-950/30');
+        });
+      });
+      ['dragleave', 'drop'].forEach(evt => {
+        elem.addEventListener(evt, (e) => {
+          e.preventDefault(); e.stopPropagation();
+          elem.classList.remove('border-indigo-500', 'bg-indigo-950/30');
+        });
+      });
+      elem.addEventListener('drop', (e) => {
+        dropCallback(e.dataTransfer.files);
+      });
+    }
+
+    // 2. Underlay PDF Handling
+    function handleWmFileSelect(e) {
+      const file = e.target.files[0];
+      if (file && file.type === 'application/pdf') {
+        processWmFile(file);
+      }
+    }
+
+    async function processWmFile(file) {
+      try {
+        watermarkBuffer = await file.arrayBuffer();
+        wmPdfDoc = await PDFLib.PDFDocument.load(watermarkBuffer);
+        wmTotalPages = wmPdfDoc.getPageCount();
+
+        document.getElementById('wmEmptyState').classList.add('hidden');
+        document.getElementById('wmLoadedState').classList.remove('hidden');
+        document.getElementById('wmFileName').innerText = file.name;
+        document.getElementById('wmFileDetails').innerText = `${formatBytes(file.size)} • ${wmTotalPages} pg`;
+
+        const pageSelectContainer = document.getElementById('wmPageSelectContainer');
+        const pageSelect = document.getElementById('wmPageSelect');
+        pageSelect.innerHTML = '';
+
+        if (wmTotalPages > 1) {
+          for (let i = 1; i <= wmTotalPages; i++) {
+            pageSelect.innerHTML += `<option value="${i}">Page ${i}</option>`;
+          }
+          pageSelectContainer.classList.remove('hidden');
+        } else {
+          pageSelectContainer.classList.add('hidden');
+        }
+
+        showToast('Underlay PDF loaded successfully.', 'success');
+        updateBatchControls();
+        triggerPreviewUpdate();
+      } catch (err) {
+        console.error(err);
+        showToast('Failed to load Underlay PDF.', 'error');
+      }
+    }
+
+    function clearWatermark() {
+      watermarkBuffer = null;
+      wmPdfDoc = null;
+      wmTotalPages = 0;
+      document.getElementById('wmFileInput').value = '';
+      document.getElementById('wmEmptyState').classList.remove('hidden');
+      document.getElementById('wmLoadedState').classList.add('hidden');
+      document.getElementById('wmPageSelectContainer').classList.add('hidden');
+      updateBatchControls();
+      triggerPreviewUpdate();
+    }
+
+    // 2b. Overlay Image Handling (PNG / JPG)
+    function handleImgFileSelect(e) {
+      const file = e.target.files[0];
+      if (file && (file.type === 'image/png' || file.type === 'image/jpeg' || file.type === 'image/jpg')) {
+        processOverlayImgFile(file);
+      }
+    }
+
+    async function processOverlayImgFile(file) {
+      try {
+        overlayImgBuffer = await file.arrayBuffer();
+        overlayImgType = file.type === 'image/png' ? 'png' : 'jpg';
+
+        document.getElementById('imgEmptyState').classList.add('hidden');
+        document.getElementById('imgLoadedState').classList.remove('hidden');
+        document.getElementById('imgFileName').innerText = file.name;
+        document.getElementById('imgFileDetails').innerText = formatBytes(file.size);
+
+        // Thumbnail preview
+        const reader = new FileReader();
+        reader.onload = (evt) => {
+          document.getElementById('imgThumb').src = evt.target.result;
+        };
+        reader.readAsDataURL(file);
+
+        showToast('Overlay Image loaded successfully.', 'success');
+        updateBatchControls();
+        triggerPreviewUpdate();
+      } catch (err) {
+        console.error(err);
+        showToast('Failed to load Overlay Image.', 'error');
+      }
+    }
+
+    function clearOverlayImage() {
+      overlayImgBuffer = null;
+      overlayImgType = null;
+      document.getElementById('imgFileInput').value = '';
+      document.getElementById('imgEmptyState').classList.remove('hidden');
+      document.getElementById('imgLoadedState').classList.add('hidden');
+      updateBatchControls();
+      triggerPreviewUpdate();
+    }
+
+    // 3. Target PDFs Handling
+    function handleTargetFileSelect(e) {
+      const files = Array.from(e.target.files).filter(f => f.type === 'application/pdf');
+      if (files.length > 0) {
+        addTargetsToQueue(files);
+      }
+      e.target.value = '';
+    }
+
+    async function addTargetsToQueue(files) {
+      for (const file of files) {
+        const item = {
+          id: 'target_' + Math.random().toString(36).substr(2, 9),
+          file: file,
+          arrayBuffer: null,
+          pageCount: 0,
+          status: 'ready',
+          outputBlob: null,
+          previewPage: 1
+        };
+
+        try {
+          item.arrayBuffer = await file.arrayBuffer();
+          const pdfDoc = await PDFLib.PDFDocument.load(item.arrayBuffer);
+          item.pageCount = pdfDoc.getPageCount();
+          batchQueue.push(item);
+        } catch (err) {
+          console.error(err);
+          showToast(`Skipped invalid file: ${file.name}`, 'error');
+        }
+      }
+
+      if (!activePreviewId && batchQueue.length > 0) {
+        activePreviewId = batchQueue[0].id;
+      }
+
+      renderBatchQueue();
+      updateBatchControls();
+      triggerPreviewUpdate();
+    }
+
+    function removeTargetFromQueue(id, e) {
+      if (e) e.stopPropagation();
+      batchQueue = batchQueue.filter(i => i.id !== id);
+      if (activePreviewId === id) {
+        activePreviewId = batchQueue.length > 0 ? batchQueue[0].id : null;
+      }
+      renderBatchQueue();
+      updateBatchControls();
+      triggerPreviewUpdate();
+    }
+
+    function clearBatchQueue() {
+      batchQueue = [];
+      activePreviewId = null;
+      renderBatchQueue();
+      updateBatchControls();
+      triggerPreviewUpdate();
+    }
+
+    function renderBatchQueue() {
+      const listContainer = document.getElementById('targetFileList');
+      const emptyState = document.getElementById('queueEmptyState');
+      const badge = document.getElementById('targetCountBadge');
+
+      badge.innerText = `${batchQueue.length} files`;
+
+      if (batchQueue.length === 0) {
+        emptyState.classList.remove('hidden');
+        listContainer.innerHTML = '';
+        return;
+      }
+
+      emptyState.classList.add('hidden');
+
+      listContainer.innerHTML = batchQueue.map(item => {
+        const isSelected = item.id === activePreviewId;
+
+        let statusTag = `<span class="text-[10px] bg-slate-700 text-slate-300 px-2 py-0.5 rounded font-medium">Ready</span>`;
+        if (item.status === 'processing') {
+          statusTag = `<span class="text-[10px] bg-amber-500/10 text-amber-400 border border-amber-500/20 px-2 py-0.5 rounded font-medium flex items-center gap-1"><i data-lucide="loader-2" class="w-3 h-3 animate-spin"></i> Processing</span>`;
+        } else if (item.status === 'done') {
+          statusTag = `<span class="text-[10px] bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-2 py-0.5 rounded font-medium flex items-center gap-1"><i data-lucide="check" class="w-3 h-3"></i> Done</span>`;
+        } else if (item.status === 'error') {
+          statusTag = `<span class="text-[10px] bg-red-500/10 text-red-400 border border-red-500/20 px-2 py-0.5 rounded font-medium">Failed</span>`;
+        }
+
+        return `
+          <div onclick="selectPreviewTarget('${item.id}')" class="p-3 rounded-xl border transition-all cursor-pointer flex items-center justify-between ${isSelected ? 'bg-indigo-950/40 border-indigo-500/80 shadow-md' : 'bg-slate-800/60 border-slate-700/60 hover:border-slate-600'}">
+            <div class="flex items-center space-x-3 truncate">
+              <div class="h-8 w-8 rounded-lg bg-red-500/10 border border-red-500/20 flex items-center justify-center shrink-0">
+                <i data-lucide="file" class="w-4 h-4 text-red-400"></i>
+              </div>
+              <div class="truncate">
+                <p class="text-xs font-semibold text-slate-200 truncate">${escapeHtml(item.file.name)}</p>
+                <p class="text-[10px] text-slate-400">${formatBytes(item.file.size)} • ${item.pageCount} pg</p>
+              </div>
+            </div>
+
+            <div class="flex items-center space-x-2 shrink-0">
+              ${statusTag}
+              ${item.status === 'done' ? `
+                <button onclick="downloadSingleFile('${item.id}', event)" class="p-1.5 rounded-lg bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-300 transition-colors" title="Download Processed PDF">
+                  <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                </button>
+              ` : ''}
+              <button onclick="removeTargetFromQueue('${item.id}', event)" class="p-1.5 rounded-lg text-slate-400 hover:text-red-400 hover:bg-slate-700/60 transition-colors">
+                <i data-lucide="x" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      lucide.createIcons();
+    }
+
+    function selectPreviewTarget(id) {
+      activePreviewId = id;
+      renderBatchQueue();
+      triggerPreviewUpdate();
+    }
+
+    function updateBatchControls() {
+      const hasWatermark = watermarkBuffer !== null || overlayImgBuffer !== null;
+      const hasTargets = batchQueue.length > 0;
+      const processBtn = document.getElementById('processBatchBtn');
+      const zipBtn = document.getElementById('downloadZipBtn');
+
+      processBtn.disabled = !(hasWatermark && hasTargets);
+
+      const hasCompleted = batchQueue.some(i => i.status === 'done');
+      if (hasCompleted) {
+        zipBtn.disabled = false;
+        zipBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+      } else {
+        zipBtn.disabled = true;
+        zipBtn.classList.add('opacity-50', 'cursor-not-allowed');
+      }
+
+      const completedCount = batchQueue.filter(i => i.status === 'done').length;
+      const totalCount = batchQueue.length;
+      document.getElementById('batchProgressText').innerText = `${completedCount} / ${totalCount}`;
+      const pct = totalCount > 0 ? (completedCount / totalCount) * 100 : 0;
+      document.getElementById('batchProgressBar').style.width = `${pct}%`;
+    }
+
+    // 4. Config UI Handlers
+    function toggleCustomPageInput() {
+      const type = document.getElementById('pageRangeType').value;
+      const container = document.getElementById('customPageInputContainer');
+      if (type === 'custom') {
+        container.classList.remove('hidden');
+      } else {
+        container.classList.add('hidden');
+      }
+    }
+
+    function onScaleModeChange() {
+      const mode = document.getElementById('scaleMode').value;
+      const container = document.getElementById('scaleSliderContainer');
+      if (mode === 'custom') {
+        container.classList.remove('hidden');
+      } else {
+        container.classList.add('hidden');
+      }
+      triggerPreviewUpdate();
+    }
+
+    function updateLabel(id, text) {
+      document.getElementById(id).innerText = text;
+    }
+
+    function changePreviewPage(delta) {
+      const item = batchQueue.find(i => i.id === activePreviewId);
+      if (!item) return;
+
+      const newPage = item.previewPage + delta;
+      if (newPage >= 1 && newPage <= item.pageCount) {
+        item.previewPage = newPage;
+        triggerPreviewUpdate();
+      }
+    }
+
+    function triggerPreviewUpdate() {
+      clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(() => {
+        renderLivePreview();
+      }, 150);
+    }
+
+    // 5. Dual Watermark Engine: PDF Underlay + Image Overlay
+    async function applyWatermarkToDoc(targetArrayBuffer, previewPageOnly = null) {
+      if (!targetArrayBuffer) return null;
+
+      const pdfDoc = await PDFLib.PDFDocument.load(targetArrayBuffer);
+
+      // 1. Embed Underlay PDF if provided
+      let embeddedUnderlayPdf = null;
+      let wmOpacity = 1;
+      if (watermarkBuffer) {
+        const wmSourceDoc = await PDFLib.PDFDocument.load(watermarkBuffer);
+        const wmPageSelect = document.getElementById('wmPageSelect');
+        const wmPageIndex = wmPageSelect && wmPageSelect.value ? parseInt(wmPageSelect.value, 10) - 1 : 0;
+        [embeddedUnderlayPdf] = await pdfDoc.embedPdf(wmSourceDoc, [wmPageIndex]);
+        wmOpacity = parseFloat(document.getElementById('wmOpacityInput').value) / 100;
+      }
+
+      // 2. Embed Overlay PNG / JPG Image if provided
+      let embeddedOverlayImg = null;
+      if (overlayImgBuffer) {
+        if (overlayImgType === 'png') {
+          embeddedOverlayImg = await pdfDoc.embedPng(overlayImgBuffer);
+        } else {
+          embeddedOverlayImg = await pdfDoc.embedJpg(overlayImgBuffer);
+        }
+      }
+
+      const pageRangeType = document.getElementById('pageRangeType').value;
+      const customRangeStr = document.getElementById('customPageRange').value;
+
+      const scaleMode = document.getElementById('scaleMode').value;
+      const customScale = parseFloat(document.getElementById('scaleInput').value);
+      const alignment = document.getElementById('alignment').value;
+
+      const opacity = parseFloat(document.getElementById('opacityInput').value) / 100;
+      const rotationDeg = parseFloat(document.getElementById('rotationInput').value);
+      const offsetX = parseFloat(document.getElementById('offsetXInput').value);
+      const offsetY = parseFloat(document.getElementById('offsetYInput').value);
+
+      const pageCount = pdfDoc.getPageCount();
+
+      for (let i = 0; i < pageCount; i++) {
+        const pageNum = i + 1;
+
+        if (previewPageOnly !== null && pageNum !== previewPageOnly) {
+          continue;
+        }
+
+        let apply = false;
+        if (pageRangeType === 'all') apply = true;
+        else if (pageRangeType === 'first' && pageNum === 1) apply = true;
+        else if (pageRangeType === 'last' && pageNum === pageCount) apply = true;
+        else if (pageRangeType === 'odd' && pageNum % 2 !== 0) apply = true;
+        else if (pageRangeType === 'even' && pageNum % 2 === 0) apply = true;
+        else if (pageRangeType === 'custom') {
+          apply = isPageInRange(pageNum, customRangeStr);
+        }
+
+        if (apply) {
+          const page = pdfDoc.getPage(i);
+          const { width: pageWidth, height: pageHeight } = page.getSize();
+
+          // A. Draw Underlay PDF (Behind Target Content)
+          if (embeddedUnderlayPdf) {
+            page.drawPage(embeddedUnderlayPdf, {
+              x: 0,
+              y: 0,
+              width: pageWidth,
+              height: pageHeight,
+              opacity: wmOpacity,
+              prepend: true // Places behind page content
+            });
+          }
+
+          // B. Draw Overlay Image (On Top of Target Content)
+          if (embeddedOverlayImg) {
+            let imgWidth = embeddedOverlayImg.width;
+            let imgHeight = embeddedOverlayImg.height;
+
+            if (scaleMode === 'fitWidth') {
+              const aspect = embeddedOverlayImg.height / embeddedOverlayImg.width;
+              imgWidth = pageWidth;
+              imgHeight = pageWidth * aspect;
+            } else if (scaleMode === 'fitExact') {
+              imgWidth = pageWidth;
+              imgHeight = pageHeight;
+            } else {
+              imgWidth *= customScale;
+              imgHeight *= customScale;
+            }
+
+            let posX = 0;
+            let posY = 0;
+
+            switch (alignment) {
+              case 'center':
+                posX = (pageWidth - imgWidth) / 2;
+                posY = (pageHeight - imgHeight) / 2;
+                break;
+              case 'top-left':
+                posX = 0;
+                posY = pageHeight - imgHeight;
+                break;
+              case 'top-right':
+                posX = pageWidth - imgWidth;
+                posY = pageHeight - imgHeight;
+                break;
+              case 'bottom-left':
+                posX = 0;
+                posY = 0;
+                break;
+              case 'bottom-right':
+                posX = pageWidth - imgWidth;
+                posY = 0;
+                break;
+            }
+
+            posX += offsetX;
+            posY += offsetY;
+
+            // Compute center of bounding box to anchor rotation in place
+            const rad = (rotationDeg * Math.PI) / 180;
+            const cos = Math.cos(rad);
+            const sin = Math.sin(rad);
+
+            const centerX = posX + imgWidth / 2;
+            const centerY = posY + imgHeight / 2;
+
+            // Adjust lower-left origin to rotate around the center point
+            const rotX = centerX - (imgWidth / 2) * cos + (imgHeight / 2) * sin;
+            const rotY = centerY - (imgWidth / 2) * sin - (imgHeight / 2) * cos;
+
+            page.drawImage(embeddedOverlayImg, {
+              x: rotX,
+              y: rotY,
+              width: imgWidth,
+              height: imgHeight,
+              opacity: opacity,
+              rotate: PDFLib.degrees(rotationDeg)
+            });
+          }
+        }
+      }
+
+      return await pdfDoc.save();
+    }
+
+    // 6. Utility Functions
+    function formatBytes(bytes, decimals = 2) {
+      if (!bytes || bytes === 0) return '0 Bytes';
+      const k = 1024;
+      const dm = decimals < 0 ? 0 : decimals;
+      const sizes = ['Bytes', 'KB', 'MB', 'GB'];
+      const i = Math.floor(Math.log(bytes) / Math.log(k));
+      return parseFloat((bytes / Math.pow(k, i)).toFixed(dm)) + ' ' + sizes[i];
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      if (!container) return;
+
+      const toast = document.createElement('div');
+      
+      let bg = 'bg-slate-800 text-slate-100 border-slate-700';
+      let icon = 'info';
+      
+      if (type === 'success') {
+        bg = 'bg-emerald-950/90 text-emerald-200 border-emerald-800';
+        icon = 'check-circle';
+      } else if (type === 'error') {
+        bg = 'bg-red-950/90 text-red-200 border-red-800';
+        icon = 'alert-circle';
+      }
+
+      toast.className = `pointer-events-auto flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl border ${bg} shadow-lg text-xs font-medium backdrop-blur transition-all duration-300 opacity-0 transform translate-y-2`;
+      toast.innerHTML = `<i data-lucide="${icon}" class="w-4 h-4 shrink-0"></i><span>${escapeHtml(message)}</span>`;
+
+      container.appendChild(toast);
+      lucide.createIcons({ targets: [toast] });
+
+      requestAnimationFrame(() => {
+        toast.classList.remove('opacity-0', 'translate-y-2');
+      });
+
+      setTimeout(() => {
+        toast.classList.add('opacity-0', 'translate-y-2');
+        setTimeout(() => toast.remove(), 300);
+      }, 3500);
+    }
+
+    function toggleTheme() {
+      const html = document.documentElement;
+      const icon = document.getElementById('themeIcon');
+      if (html.classList.contains('dark')) {
+        html.classList.remove('dark');
+        icon.setAttribute('data-lucide', 'sun');
+      } else {
+        html.classList.add('dark');
+        icon.setAttribute('data-lucide', 'moon');
+      }
+      lucide.createIcons({ targets: [icon] });
+    }
+
+    function isPageInRange(pageNum, rangeStr) {
+      if (!rangeStr || !rangeStr.trim()) return true;
+      const parts = rangeStr.split(',').map(s => s.trim());
+      for (const part of parts) {
+        if (part.includes('-')) {
+          const [start, end] = part.split('-').map(n => parseInt(n.trim(), 10));
+          if (!isNaN(start) && !isNaN(end) && pageNum >= start && pageNum <= end) {
+            return true;
+          }
+        } else {
+          const val = parseInt(part, 10);
+          if (!isNaN(val) && pageNum === val) {
+            return true;
+          }
+        }
+      }
+      return false;
+    }
+
+    // 7. Live Canvas Rendering Engine
+    async function renderLivePreview() {
+      const previewWrapper = document.getElementById('canvasWrapper');
+      const emptyState = document.getElementById('previewEmptyState');
+      const loading = document.getElementById('previewLoading');
+      const canvas = document.getElementById('pdfPreviewCanvas');
+      const navControls = document.getElementById('previewNavControls');
+      const fileNameEl = document.getElementById('previewFileName');
+
+      // If rendering is in progress, request a follow-up render and cancel the existing task
+      if (isRendering) {
+        pendingRenderRequest = true;
+        if (currentRenderTask) {
+          try {
+            currentRenderTask.cancel();
+          } catch (e) {
+            // Ignore cancellation errors
+          }
+        }
+        return;
+      }
+
+      const activeItem = batchQueue.find(i => i.id === activePreviewId);
+
+      if (!activeItem || (!watermarkBuffer && !overlayImgBuffer)) {
+        previewWrapper.classList.add('hidden');
+        navControls.classList.add('hidden');
+        emptyState.classList.remove('hidden');
+        fileNameEl.innerText = activeItem ? activeItem.file.name : 'None selected';
+        return;
+      }
+
+      isRendering = true;
+      pendingRenderRequest = false;
+
+      emptyState.classList.add('hidden');
+      previewWrapper.classList.remove('hidden');
+      loading.classList.remove('hidden');
+      fileNameEl.innerText = activeItem.file.name;
+
+      try {
+        const previewPage = activeItem.previewPage || 1;
+        
+        document.getElementById('pageIndicator').innerText = `${previewPage} / ${activeItem.pageCount}`;
+        document.getElementById('prevPageBtn').disabled = previewPage <= 1;
+        document.getElementById('nextPageBtn').disabled = previewPage >= activeItem.pageCount;
+        navControls.classList.remove('hidden');
+
+        const watermarkedPdfBytes = await applyWatermarkToDoc(activeItem.arrayBuffer, previewPage);
+        
+        const loadingTask = pdfjsLib.getDocument({ data: watermarkedPdfBytes });
+        const pdf = await loadingTask.promise;
+        const page = await pdf.getPage(previewPage);
+
+        const viewport = page.getViewport({ scale: 1.5 });
+        const ctx = canvas.getContext('2d');
+
+        // Clear existing canvas pixels before drawing new frame
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        canvas.width = viewport.width;
+        canvas.height = viewport.height;
+
+        currentRenderTask = page.render({
+          canvasContext: ctx,
+          viewport: viewport
+        });
+
+        await currentRenderTask.promise;
+        currentRenderTask = null;
+
+      } catch (err) {
+        if (err && (err.name === 'RenderingCancelledException' || err.message?.includes('cancelled'))) {
+          // Render was cancelled due to a newer update; do not treat as an error
+          return;
+        }
+        console.error('Preview render error:', err);
+        showToast('Error generating live preview.', 'error');
+      } finally {
+        loading.classList.add('hidden');
+        isRendering = false;
+
+        // Execute pending render if a slider adjustment occurred during the render pass
+        if (pendingRenderRequest) {
+          pendingRenderRequest = false;
+          renderLivePreview();
+        }
+      }
+    }
+
+    // 8. Batch Processing & ZIP Export Execution
+    async function processBatch() {
+      if ((!watermarkBuffer && !overlayImgBuffer) || batchQueue.length === 0) return;
+
+      const processBtn = document.getElementById('processBatchBtn');
+      processBtn.disabled = true;
+      document.getElementById('batchStatusLabel').innerText = 'Processing Batch...';
+
+      let successCount = 0;
+
+      for (let i = 0; i < batchQueue.length; i++) {
+        const item = batchQueue[i];
+        item.status = 'processing';
+        renderBatchQueue();
+
+        try {
+          const watermarkedBytes = await applyWatermarkToDoc(item.arrayBuffer, null);
+          item.outputBlob = new Blob([watermarkedBytes], { type: 'application/pdf' });
+          item.status = 'done';
+          successCount++;
+        } catch (err) {
+          console.error(`Failed to watermark ${item.file.name}:`, err);
+          item.status = 'error';
+        }
+
+        updateBatchControls();
+        renderBatchQueue();
+      }
+
+      document.getElementById('batchStatusLabel').innerText = 'Batch Completed';
+      showToast(`Batch completed! ${successCount} of ${batchQueue.length} files watermarked.`, 'success');
+      updateBatchControls();
+    }
+
+    function downloadSingleFile(id, event) {
+      if (event) event.stopPropagation();
+      const item = batchQueue.find(i => i.id === id);
+      if (!item || !item.outputBlob) return;
+
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(item.outputBlob);
+      
+      const dotIndex = item.file.name.lastIndexOf('.');
+      const baseName = dotIndex !== -1 ? item.file.name.substring(0, dotIndex) : item.file.name;
+      link.download = `${baseName}_watermarked.pdf`;
+
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(link.href);
+    }
+
+    async function downloadBatchZip() {
+      const completedItems = batchQueue.filter(i => i.status === 'done' && i.outputBlob);
+      if (completedItems.length === 0) return;
+
+      const zip = new JSZip();
+
+      completedItems.forEach(item => {
+        const dotIndex = item.file.name.lastIndexOf('.');
+        const baseName = dotIndex !== -1 ? item.file.name.substring(0, dotIndex) : item.file.name;
+        zip.file(`${baseName}_watermarked.pdf`, item.outputBlob);
+      });
+
+      showToast('Generating ZIP archive...', 'info');
+
+      try {
+        const zipContent = await zip.generateAsync({ type: 'blob' });
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(zipContent);
+        link.download = 'watermarked_pdfs.zip';
+
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(link.href);
+
+        showToast('ZIP archive downloaded successfully!', 'success');
+      } catch (err) {
+        console.error('ZIP generation error:', err);
+        showToast('Failed to create ZIP archive.', 'error');
+      }
+    }
+  </script>
+</body>
+</html>
